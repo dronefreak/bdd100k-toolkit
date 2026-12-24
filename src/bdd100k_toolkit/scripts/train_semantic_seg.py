@@ -4,6 +4,9 @@ r"""
 Usage:
   bdd100k-train dataset=bdd100k-semantic-seg \
       model.architecture=Unet model.encoder_name=resnet34
+
+Fine-tune existing SMP weights (for example trained on Cityscapes, same 19 classes)
+with ``model.checkpoint=/path/to/weights.pth`` and a lower ``training.lr``.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ def main(cfg: DictConfig) -> None:
         architecture=cfg.model.architecture,
         encoder_name=cfg.model.encoder_name,
         device=resolve_device(cfg.training.device),
+        checkpoint=cfg.model.checkpoint,
     )
     result = trainer.train(
         data_dir=cfg.dataset.data_dir,
@@ -50,7 +54,8 @@ def main(cfg: DictConfig) -> None:
         workers=cfg.training.workers,
     )
     console.print(
-        f"[bold green]Done.[/bold green] Model saved to: {result['model_path']}"
+        f"[bold green]Done.[/bold green] Best val mIoU {result['best_miou']:.4f}, "
+        f"saved to: {result['model_path']}"
     )
 
 

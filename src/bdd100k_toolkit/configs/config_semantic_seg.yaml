@@ -10,12 +10,13 @@ defaults:
 model:
   architecture: Unet
   encoder_name: resnet34
+  checkpoint: null  # weights to start from; null = ImageNet encoder
 
 training:
   epochs: 50
   batch_size: 8
   lr: 0.001
-  imgsz: 512
+  imgsz: 512  # input height, a multiple of 32; the aspect ratio is kept
   workers: 4
   device: auto  # auto = cuda if available, else cpu
   output_dir: experiments/${dataset.name}/${model.architecture}-${model.encoder_name}

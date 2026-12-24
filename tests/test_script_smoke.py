@@ -39,7 +39,13 @@ def _config(name: str, overrides: list[str]) -> Any:
 class _FakeSegModel(torch.nn.Module):
     """Stands in for an SMP model: a 1x1 conv from RGB to class logits."""
 
-    def __init__(self, encoder_name: str, classes: int, activation: None) -> None:
+    def __init__(
+        self,
+        encoder_name: str,
+        encoder_weights: str | None,
+        classes: int,
+        activation: None,
+    ) -> None:
         super().__init__()
         self.head = torch.nn.Conv2d(3, classes, kernel_size=1)
 
@@ -100,6 +106,18 @@ def test_semantic_seg_train_then_evaluate(
     checkpoint = run / "model.pt"
     assert checkpoint.is_file()
 
+    # Start again from those weights, stored the way other SMP trainers do; with a zero
+    # learning rate nothing may change.
+    wrapped = tmp_path / "wrapped.pth"
+    weights = torch.load(checkpoint, weights_only=True)
+    torch.save({"state_dict": weights, "cur_epoch": 3}, wrapped)
+    cfg.model.checkpoint = str(wrapped)
+    cfg.training.lr = 0.0
+    cfg.training.output_dir = str(tmp_path / "tuned")
+    train_semantic_seg.main(cfg)
+    tuned = torch.load(tmp_path / "tuned" / "model.pt", weights_only=True)
+    assert all(torch.equal(tuned[name], weights[name]) for name in weights)
+
     monkeypatch.setattr(
         sys,
         "argv",
@@ -120,7 +138,45 @@ def test_semantic_seg_train_then_evaluate(
     evaluate_semantic_seg.main()
     metrics = json.loads((run / "metrics.json").read_text())
     assert 0.0 <= metrics["miou"] <= 1.0
-    assert len(metrics["per_class_iou"]) == 19
+    assert len(metrics["per_class"]) == 19
+
+
+def test_seg_dataset_keeps_the_aspect_ratio_and_normalizes(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from bdd100k_toolkit.segmentation.semantic.trainer import ImageMaskDataset
+
+    for folder, mode, suffix in (("images", "RGB", "jpg"), ("masks", "L", "png")):
+        (tmp_path / folder).mkdir()
+        Image.new(mode, (128, 72)).save(tmp_path / folder / f"a.{suffix}")
+    image, mask = ImageMaskDataset(tmp_path, imgsz=64)[0]
+    assert image.shape == (3, 64, 128)
+    assert mask.shape == (64, 128)
+    assert image[:, 0, 0].tolist() == pytest.approx([-2.118, -2.036, -1.804], abs=1e-3)
+    _, native = ImageMaskDataset(tmp_path, imgsz=64, native_masks=True)[0]
+    assert native.shape == (72, 128)
+
+
+def test_seg_trainer_keeps_the_best_epoch(
+    fake_smp: None, seg_canonical: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bdd100k_toolkit.segmentation.semantic import trainer as module
+
+    scores = iter([0.2, 0.6, 0.4])
+    seen: list[torch.Tensor] = []
+
+    def fake_score(model: torch.nn.Module, *_: Any) -> None:
+        seen.append(model.head.weight.detach().clone())  # type: ignore[union-attr,operator]
+
+    monkeypatch.setattr(module, "score", fake_score)
+    monkeypatch.setattr(module, "mean_iou", lambda _: {"miou": next(scores)})
+    result = module.SemanticSegTrainer(num_classes=19, device="cpu").train(
+        seg_canonical, epochs=3, batch_size=2, imgsz=8, output_dir=tmp_path, workers=0
+    )
+    assert result["best_miou"] == 0.6
+    saved = torch.load(result["model_path"], weights_only=True)
+    assert torch.equal(saved["head.weight"], seen[1])
+    assert not torch.equal(saved["head.weight"], seen[2])
 
 
 def test_train_classification_passes_the_config_to_the_trainer(
