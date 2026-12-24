@@ -4,8 +4,9 @@ r"""
 Runs the checkpoint over a canonical COCO split and scores it with
 Supervision's mAP. Precision and recall need a real confidence cutoff (RF-DETR
 emits a fixed number of low-confidence queries per image, which swamps
-precision at threshold 0), so they are reported at the cutoff that maximises
-F1 at IoU 0.5, like the Ultralytics validator does. The output keys match
+precision at threshold 0), so Ultralytics' own ``ap_per_class`` picks it: the
+class means at the cutoff (of 1,000) that maximises the mean F1 at IoU 0.5,
+the same numbers the YOLO evaluation reports. The output keys match
 ``evaluate_detection`` so both share the table and ``metrics.json`` writer.
 
 Usage:
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import torch
 
 from bdd100k_toolkit.detection import get_spec, list_datasets
 from bdd100k_toolkit.detection.base import COCO_ANNOTATION_FILENAME
@@ -34,7 +36,7 @@ from bdd100k_toolkit.scripts.evaluate_detection import finalize_metrics
 from bdd100k_toolkit.utils.console import RichConsoleManager
 from bdd100k_toolkit.utils.device import resolve_device
 
-PR_THRESHOLDS = tuple(round(float(t), 2) for t in np.arange(0.05, 1.0, 0.05))
+PR_IOU = 0.5
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -69,26 +71,49 @@ def load_split(dataset_dir: Path, split: str) -> Any:
     )
 
 
+def match_predictions(prediction: Any, target: Any) -> np.ndarray:
+    """
+    Flag the predictions that are true positives at IoU 0.5, like Ultralytics.
+
+    Each prediction goes to its best-overlapping box of the same class, and each
+    box keeps its most confident prediction.
+    """
+    from ultralytics.utils.metrics import box_iou
+
+    correct = np.zeros(len(prediction.xyxy), dtype=bool)
+    if not len(prediction.xyxy) or not len(target.xyxy):
+        return correct
+    iou = box_iou(
+        torch.as_tensor(target.xyxy, dtype=torch.float32),
+        torch.as_tensor(prediction.xyxy, dtype=torch.float32),
+    ).numpy()
+    iou = iou * (target.class_id[:, None] == prediction.class_id)
+    candidates = np.flatnonzero(iou.max(axis=0) >= PR_IOU)
+    candidates = candidates[np.argsort(-prediction.confidence[candidates])]
+    _, first = np.unique(iou.argmax(axis=0)[candidates], return_index=True)
+    correct[candidates[first]] = True
+    return correct
+
+
 def best_f1_operating_point(
     predictions: list[Any], targets: list[Any]
 ) -> tuple[float, float, float]:
-    """Return ``(threshold, precision, recall)`` maximising F1 at IoU 0.5."""
-    from supervision.metrics import Precision, Recall
+    """Return ``(threshold, precision, recall)`` as the Ultralytics validator does."""
+    from ultralytics.utils.metrics import ap_per_class, smooth
 
-    best = (PR_THRESHOLDS[0], 0.0, 0.0)
-    best_f1 = -1.0
-    for threshold in PR_THRESHOLDS:
-        precision_metric, recall_metric = Precision(), Recall()
-        for pred, target in zip(predictions, targets, strict=True):
-            kept = pred[pred.confidence >= threshold]
-            precision_metric.update(kept, target)
-            recall_metric.update(kept, target)
-        p = float(precision_metric.compute().precision_at_50)
-        r = float(recall_metric.compute().recall_at_50)
-        f1 = 2 * p * r / (p + r) if p + r > 0 else 0.0
-        if f1 > best_f1:
-            best_f1, best = f1, (threshold, p, r)
-    return best
+    correct = [
+        match_predictions(prediction, target)
+        for prediction, target in zip(predictions, targets, strict=True)
+    ]
+    result = ap_per_class(
+        np.concatenate(correct)[:, None],
+        np.concatenate([p.confidence for p in predictions]),
+        np.concatenate([p.class_id for p in predictions]),
+        np.concatenate([t.class_id for t in targets]),
+    )
+    precision, recall, f1_curve, thresholds = (result[i] for i in (2, 3, 9, 10))
+    best = smooth(f1_curve.mean(0), 0.1).argmax()
+    return float(thresholds[best]), float(precision.mean()), float(recall.mean())
 
 
 def evaluate_rfdetr(args: argparse.Namespace) -> dict[str, Any]:

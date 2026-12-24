@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import bdd100k_toolkit
 import pytest
@@ -115,3 +116,52 @@ def test_detector_runs_an_rfdetr_checkpoint(
     assert detector.model_name == "rfdetr-nano"
     assert found.boxes == [(1.0, 2.0, 30.0, 40.0)]
     assert found.counts() == {"car": 1}
+
+
+def test_precision_and_recall_match_the_ultralytics_validator() -> None:
+    from types import SimpleNamespace
+
+    import numpy as np
+    import torch
+    from bdd100k_toolkit.scripts.evaluate_detection_rfdetr import (
+        best_f1_operating_point,
+        match_predictions,
+    )
+    from ultralytics.engine.validator import BaseValidator
+    from ultralytics.utils.metrics import ap_per_class, box_iou
+
+    rng = np.random.default_rng(0)
+    predictions, targets, expected = [], [], []
+    for image in range(40):
+        n = 0 if image == 0 else int(rng.integers(1, 12))  # image 0 has no labels
+        corner = rng.uniform(0, 200, (n, 2))
+        boxes = np.concatenate([corner, corner + rng.uniform(20, 80, (n, 2))], axis=1)
+        # Skewed classes, so macro and micro averages differ.
+        classes = rng.choice(3, n, p=[0.8, 0.15, 0.05])
+        extra = rng.uniform(0, 100, (10, 4)) + [0, 0, 100, 100]
+        found = np.concatenate([boxes, boxes, extra])
+        found += rng.normal(0, 4, found.shape)
+        found_classes = np.concatenate([classes, classes, rng.integers(0, 3, 10)])
+        confidence = np.sort(rng.uniform(0, 1, len(found)))[::-1].copy()
+        predictions.append(
+            SimpleNamespace(xyxy=found, class_id=found_classes, confidence=confidence)
+        )
+        targets.append(SimpleNamespace(xyxy=boxes, class_id=classes))
+        theirs = BaseValidator.match_predictions(
+            cast(Any, SimpleNamespace(iouv=torch.tensor([0.5]))),
+            torch.as_tensor(found_classes),
+            torch.as_tensor(classes),
+            box_iou(torch.as_tensor(boxes).float(), torch.as_tensor(found).float()),
+        ).numpy()
+        expected.append(theirs)
+        assert (match_predictions(predictions[-1], targets[-1]) == theirs[:, 0]).all()
+    reference = ap_per_class(
+        np.concatenate(expected),
+        np.concatenate([p.confidence for p in predictions]),
+        np.concatenate([p.class_id for p in predictions]),
+        np.concatenate([t.class_id for t in targets]),
+    )
+    threshold, precision, recall = best_f1_operating_point(predictions, targets)
+    assert 0.0 < threshold < 1.0
+    assert precision == pytest.approx(reference[2].mean())
+    assert recall == pytest.approx(reference[3].mean())
