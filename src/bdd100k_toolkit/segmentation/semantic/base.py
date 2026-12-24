@@ -11,6 +11,7 @@ mask-pair layout most segmentation libraries (e.g.
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,11 +23,27 @@ __all__ = [
     "IGNORE_INDEX",
     "SemanticSegAdapter",
     "SemanticSegSpec",
+    "input_size",
     "link_image",
 ]
 
 # BDD100K's official "unknown"/ignore pixel value for semantic segmentation.
 IGNORE_INDEX = 255
+SIZE_MULTIPLE = 32  # encoders downsample by up to this much
+
+
+def input_size(image_size: tuple[int, int], short_side: int) -> dict[str, int]:
+    """
+    Model input size: height ``short_side``, width scaled and rounded up to 32.
+
+    ``image_size`` is PIL's ``(width, height)``. 1280x720 at 1024 gives 1024x1824.
+    """
+    width, height = image_size
+    scaled = width * short_side / height
+    return {
+        "height": short_side,
+        "width": math.ceil(scaled / SIZE_MULTIPLE) * SIZE_MULTIPLE,
+    }
 
 
 @dataclass(frozen=True)

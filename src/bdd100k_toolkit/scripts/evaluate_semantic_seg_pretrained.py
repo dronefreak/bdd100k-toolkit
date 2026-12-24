@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +29,7 @@ from rich.progress import track
 from rich.table import Table
 
 from bdd100k_toolkit.segmentation.semantic import get_spec, list_datasets
+from bdd100k_toolkit.segmentation.semantic.base import input_size
 from bdd100k_toolkit.segmentation.semantic.datasets.bdd100k import (
     _pair_images_and_masks,
 )
@@ -37,7 +37,6 @@ from bdd100k_toolkit.utils.console import RichConsoleManager
 from bdd100k_toolkit.utils.device import resolve_device
 from bdd100k_toolkit.utils.miou import confusion_matrix, segmentation_report
 
-SIZE_MULTIPLE = 32
 # Mask2Former never uses the Swin backbone's final norm (it has its own per-stage ones),
 # and its Hub checkpoints omit it, so transformers reports it as missing.
 BENIGN_MISSING = ("swin.layernorm.weight", "swin.layernorm.bias")
@@ -62,20 +61,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     add("--limit", type=int, help="Only evaluate the first N images (smoke test)")
     add("--output-dir", default="eval_outputs", help="Where metrics.json goes")
     return parser.parse_args(argv)
-
-
-def input_size(image_size: tuple[int, int], short_side: int) -> dict[str, int]:
-    """
-    Processor size for an image: height ``short_side``, width scaled, rounded up to 32.
-
-    ``image_size`` is PIL's ``(width, height)``. 1280x720 at 1024 gives 1024x1824.
-    """
-    width, height = image_size
-    scaled = width * short_side / height
-    return {
-        "height": short_side,
-        "width": math.ceil(scaled / SIZE_MULTIPLE) * SIZE_MULTIPLE,
-    }
 
 
 def load_model(
