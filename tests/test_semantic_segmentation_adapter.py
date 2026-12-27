@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from bdd100k_toolkit.segmentation.semantic import get
@@ -96,3 +97,17 @@ def test_prepare_segmentation_reads_the_sharded_hub_layout(
 
     assert len(list((output_dir / "train" / "masks").glob("*.png"))) == 6
     assert len(list((output_dir / "valid" / "masks").glob("*.png"))) == 2
+
+
+def test_prepare_segmentation_skips_masks_of_another_size(
+    raw_bdd100k_semantic_seg_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Six portrait 10K images have faulty landscape masks; they must not be used."""
+    raw = raw_bdd100k_semantic_seg_dir
+    Image.new("RGB", (8, 16)).save(raw / "images" / "10k" / "val" / "v0.jpg")
+    output_dir = raw.parent / "seg_out"
+    get("bdd100k-semantic-seg").prepare_segmentation(raw, output_dir)
+
+    assert [p.stem for p in (output_dir / "valid" / "images").glob("*.jpg")] == ["v1"]
+    assert [p.stem for p in (output_dir / "valid" / "masks").glob("*.png")] == ["v1"]
+    assert "sizes differ: v0" in capsys.readouterr().out

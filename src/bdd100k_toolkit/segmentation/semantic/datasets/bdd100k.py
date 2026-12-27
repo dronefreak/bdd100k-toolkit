@@ -24,6 +24,11 @@ The splits are the official ones, as for detection and classification: ``train``
 (7,000) -> ``train`` and ``val`` (1,000) -> ``valid``. The ``test`` split (2,000
 images) ships without masks, so no ``test`` folder is written.
 
+Six portrait images (4 train, 2 val) of the 10K Images package come with faulty
+landscape masks: only the left part is labelled, the rest is filled with "road". Pairs
+whose image and mask sizes differ are skipped, which leaves 6,996 and 998. The older
+``bdd100k_seg.zip`` has other images instead of these six and keeps 7,000 and 1,000.
+
 19 classes are evaluated (see ``_CLASSES``); mask value 255 means "ignore"
 and is preserved verbatim in the canonical output rather than remapped.
 
@@ -35,6 +40,8 @@ License: Berkeley DeepDrive's own **BDD100K License**; see
 from __future__ import annotations
 
 from pathlib import Path
+
+from PIL import Image
 
 from bdd100k_toolkit.segmentation.semantic.base import (
     SemanticSegAdapter,
@@ -148,6 +155,11 @@ def _mask_stem(path: Path) -> str:
     return stem
 
 
+def _same_size(image_path: Path, mask_path: Path) -> bool:
+    with Image.open(image_path) as image, Image.open(mask_path) as mask:
+        return image.size == mask.size
+
+
 def _pair_images_and_masks(
     image_dir: Path, mask_dir: Path
 ) -> dict[str, tuple[Path, Path]]:
@@ -167,6 +179,14 @@ def _pair_images_and_masks(
             f"[{image_dir.name}] {unmatched_images} images without a mask, "
             f"{unmatched_masks} masks without an image"
         )
+    faulty = sorted(stem for stem, pair in pairs.items() if not _same_size(*pair))
+    if faulty:
+        print(
+            f"[{image_dir.name}] skipped {len(faulty)} pairs whose image and mask "
+            f"sizes differ: {', '.join(faulty)}"
+        )
+        for stem in faulty:
+            del pairs[stem]
     require_nonempty(
         image_dir.name,
         len(pairs),
