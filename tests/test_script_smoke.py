@@ -179,6 +179,57 @@ def test_seg_trainer_keeps_the_best_epoch(
     assert not torch.equal(saved["head.weight"], seen[2])
 
 
+def test_seg_trainer_lowers_the_learning_rate_to_zero(
+    fake_smp: None, seg_canonical: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from bdd100k_toolkit.segmentation.semantic.trainer import SemanticSegTrainer
+
+    rates: list[float] = []
+
+    class RecordingAdam(torch.optim.Adam):
+        def step(self, closure: Any = None) -> Any:
+            rates.append(self.param_groups[0]["lr"])
+            return super().step(closure)
+
+    monkeypatch.setattr(torch.optim, "Adam", RecordingAdam)
+    # 6 training images in batches of 2, twice.
+    SemanticSegTrainer(num_classes=19, device="cpu").train(
+        seg_canonical,
+        epochs=2,
+        batch_size=2,
+        lr=0.6,
+        imgsz=8,
+        output_dir=tmp_path,
+        workers=0,
+    )
+    assert rates == pytest.approx([0.6, 0.5, 0.4, 0.3, 0.2, 0.1])
+
+
+def test_seg_model_uses_the_wide_decoder_for_larger_segformers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from bdd100k_toolkit.segmentation.semantic.trainer import build_model
+
+    module = types.ModuleType("segmentation_models_pytorch")
+    module.Segformer = module.Unet = lambda **kwargs: kwargs  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "segmentation_models_pytorch", module)
+    key = "decoder_segmentation_channels"
+    assert build_model("Segformer", "mit_b3", 19)[key] == 768  # type: ignore[index]
+    for architecture, encoder in (("Segformer", "mit_b1"), ("Unet", "resnet34")):
+        assert key not in build_model(architecture, encoder, 19)  # type: ignore[operator]
+
+
+def test_seg_weights_load_from_safetensors(tmp_path: Path) -> None:
+    from safetensors.torch import save_file
+
+    from bdd100k_toolkit.segmentation.semantic.trainer import load_weights
+
+    source, target = torch.nn.Conv2d(3, 19, 1), torch.nn.Conv2d(3, 19, 1)
+    save_file(source.state_dict(), tmp_path / "model.safetensors")
+    load_weights(target, tmp_path / "model.safetensors")
+    assert torch.equal(source.weight, target.weight)
+
+
 def test_train_classification_passes_the_config_to_the_trainer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

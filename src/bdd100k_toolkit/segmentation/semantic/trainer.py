@@ -75,8 +75,51 @@ class ImageMaskDataset(Dataset):  # type: ignore[type-arg]
         )
 
 
+def build_model(
+    architecture: str,
+    encoder_name: str,
+    num_classes: int,
+    encoder_weights: str | None = None,
+) -> torch.nn.Module:
+    """
+    Create an SMP model that returns logits.
+
+    SegFormer B2 to B5 get the 768-channel decoder of the paper and of the published
+    weights (SMP's default, 256, is the one of B0 and B1).
+    """
+    try:
+        import segmentation_models_pytorch as smp
+    except ImportError as err:
+        raise ImportError(
+            "segmentation-models-pytorch is required for semantic "
+            "segmentation. Install with: pip install segmentation-models-pytorch"
+        ) from err
+
+    extra: dict[str, Any] = {}
+    if architecture == "Segformer" and encoder_name not in {"mit_b0", "mit_b1"}:
+        extra["decoder_segmentation_channels"] = 768
+    model: torch.nn.Module = getattr(smp, architecture)(
+        encoder_name=encoder_name,
+        encoder_weights=encoder_weights,
+        classes=num_classes,
+        activation=None,
+        **extra,
+    )
+    return model
+
+
 def load_weights(model: torch.nn.Module, checkpoint: str | Path) -> None:
-    """Load a plain state dict, or one stored under ``state_dict``, into ``model``."""
+    """
+    Load ``checkpoint`` into ``model``.
+
+    Takes a ``.safetensors`` file, or a PyTorch file with a plain state dict or one
+    stored under ``state_dict``.
+    """
+    if Path(checkpoint).suffix == ".safetensors":
+        from safetensors.torch import load_file
+
+        model.load_state_dict(load_file(checkpoint))
+        return
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     model.load_state_dict(state.get("state_dict", state))
 
@@ -128,21 +171,11 @@ class SemanticSegTrainer:
                 classes). Default: an ImageNet encoder and a new decoder.
 
         """
-        try:
-            import segmentation_models_pytorch as smp
-        except ImportError as err:
-            raise ImportError(
-                "segmentation-models-pytorch is required for semantic "
-                "segmentation training. Install with: "
-                "pip install segmentation-models-pytorch"
-            ) from err
-
-        model_cls = getattr(smp, architecture)
-        self.model = model_cls(
-            encoder_name=encoder_name,
+        self.model = build_model(
+            architecture,
+            encoder_name,
+            num_classes,
             encoder_weights=None if checkpoint else "imagenet",
-            classes=num_classes,
-            activation=None,
         )
         if checkpoint:
             load_weights(self.model, checkpoint)
@@ -170,7 +203,7 @@ class SemanticSegTrainer:
                 ``valid/`` subfolders, each with ``images/``/``masks/``).
             epochs: Number of training epochs.
             batch_size: Batch size.
-            lr: Learning rate (Adam).
+            lr: Initial learning rate (Adam); it falls linearly to 0 over the run.
             imgsz: Input height, a multiple of 32 (aspect ratio kept).
             output_dir: Where to save the best checkpoint (``model.pt``).
             workers: Number of DataLoader workers.
@@ -204,6 +237,9 @@ class SemanticSegTrainer:
 
         model = self.model.to(self.device)
         optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+        scheduler = torch.optim.lr_scheduler.PolynomialLR(
+            optimizer, total_iters=epochs * len(train_loader)
+        )
         loss_fn = torch.nn.CrossEntropyLoss(ignore_index=IGNORE_INDEX)
 
         console = RichConsoleManager.get_console()
@@ -219,6 +255,7 @@ class SemanticSegTrainer:
                 loss = loss_fn(logits, masks)
                 loss.backward()
                 optimizer.step()
+                scheduler.step()
                 running_loss += float(loss.item())
             final_loss = running_loss / max(1, len(train_loader))
 

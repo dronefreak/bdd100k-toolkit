@@ -27,6 +27,7 @@ from bdd100k_toolkit.segmentation.semantic import get_spec, list_datasets
 from bdd100k_toolkit.scripts.evaluate_semantic_seg_pretrained import print_report
 from bdd100k_toolkit.segmentation.semantic.trainer import (
     ImageMaskDataset,
+    build_model,
     load_weights,
     score,
 )
@@ -39,7 +40,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Evaluate a BDD100K-Toolkit semantic segmentation model."
     )
-    parser.add_argument("--checkpoint", required=True, help="Path to a trained .pt")
+    parser.add_argument(
+        "--checkpoint", required=True, help="Trained .pt, .pth or .safetensors"
+    )
     parser.add_argument(
         "--dataset",
         required=True,
@@ -77,7 +80,6 @@ def main() -> None:
 
         evaluate_semantic_seg_pretrained.main()
         return
-    import segmentation_models_pytorch as smp
     from torch.utils.data import DataLoader
 
     args = parse_args()
@@ -89,13 +91,7 @@ def main() -> None:
     console.print(f"  Data dir: {args.data_dir}\n")
 
     spec = get_spec(args.dataset)
-    model_cls = getattr(smp, args.architecture)
-    model = model_cls(
-        encoder_name=args.encoder_name,
-        encoder_weights=None,
-        classes=spec.num_classes,
-        activation=None,
-    )
+    model = build_model(args.architecture, args.encoder_name, spec.num_classes)
     load_weights(model, args.checkpoint)
     model = model.to(args.device)
 
