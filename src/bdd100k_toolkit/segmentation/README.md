@@ -4,11 +4,29 @@ Pixel-level labels for the 10K BDD100K images (7K train, 1K val, 2K test without
 
 | Task | Status |
 |---|---|
-| Semantic segmentation (19 classes) | Zero-shot results for Cityscapes-trained models; own trainer in place, not yet run on real data |
+| Semantic segmentation (19 classes) | Six models fine-tuned here, nine Cityscapes models scored zero-shot |
 | Instance segmentation (8 classes) | Planned |
 | Panoptic segmentation (40 classes) | Planned |
 
 ## Model Zoo
+
+### Fine-tuned on BDD100K
+
+Trained and scored with this toolkit on 998 BDD100K val images (single scale, no flip, predictions scored
+at 1280x720). "Before" is the zero-shot mIoU of the Cityscapes weights each model started from;
+DeepLabV3+ ResNet-50 started from ImageNet. The best epoch was picked on the same images, so the scores
+may be slightly optimistic. The SegFormer weights are for non-commercial use only (NVIDIA licence).
+
+| Model | mIoU | Before | Category mIoU | fIoU | Pixel acc | Input height | Weights |
+|---|---|---|---|---|---|---|---|
+| **[SegFormer B3](CITATIONS.md#segformer)** | **66.95%** | 54.59% | **86.59%** | **89.92%** | **94.47%** | 736 | 🤗 [dronefreak/bdd100k-semseg-segformer-b3](https://huggingface.co/dronefreak/bdd100k-semseg-segformer-b3) |
+| [SegFormer B2](CITATIONS.md#segformer) | 66.25% | 50.97% | 85.98% | 89.67% | 94.32% | 736 | 🤗 [dronefreak/bdd100k-semseg-segformer-b2](https://huggingface.co/dronefreak/bdd100k-semseg-segformer-b2) |
+| [DeepLabV3 ResNet-18](CITATIONS.md#deeplabv3) | 62.05% | 43.41% | 84.19% | 88.29% | 93.49% | 1024 | 🤗 [dronefreak/bdd100k-semseg-deeplabv3-resnet18](https://huggingface.co/dronefreak/bdd100k-semseg-deeplabv3-resnet18) |
+| [DeepLabV3+ ResNet-18](CITATIONS.md#deeplabv3-1) | 61.13% | 45.25% | 83.91% | 87.76% | 93.14% | 1024 | 🤗 [dronefreak/bdd100k-semseg-deeplabv3plus-resnet18](https://huggingface.co/dronefreak/bdd100k-semseg-deeplabv3plus-resnet18) |
+| [DeepLabV3+ ResNet-50](CITATIONS.md#deeplabv3-1) | 59.99% | - | 83.73% | 88.35% | 93.53% | 1024 | 🤗 [dronefreak/bdd100k-semseg-deeplabv3plus-resnet50](https://huggingface.co/dronefreak/bdd100k-semseg-deeplabv3plus-resnet50) |
+| [FPN ResNet-18](CITATIONS.md#fpn) | 58.53% | 41.85% | 82.23% | 86.88% | 92.67% | 1024 | 🤗 [dronefreak/bdd100k-semseg-fpn-resnet18](https://huggingface.co/dronefreak/bdd100k-semseg-fpn-resnet18) |
+
+### Zero-shot from Cityscapes
 
 Cityscapes-trained, zero-shot on BDD100K val: public checkpoints trained on Cityscapes, scored on the
 1,000 BDD100K val images without any BDD training. BDD100K uses the same 19 classes in the same order, so
@@ -50,7 +68,8 @@ hf download dronefreak/BDD100K-Semantic-Segmentation --repo-type dataset --local
 
 `bdd100k-prepare` reads this copy as downloaded, and also the unpacked Berkeley zips (see
 [data-notes.md](../../../docs/data-notes.md#sources-and-layouts)). The official test split has no public
-masks, so the prepared data has `train` (7,000) and `valid` (the official val, 1,000). Instance and panoptic segmentation need the
+masks, so the Hugging Face copy gives `train` (6,996) and `valid` (the official val, 998): six pairs are
+skipped because the mask does not fit the image. Instance and panoptic segmentation need the
 `Instance Segmentation` and `Panoptic Segmentation` labels, which have no Hugging Face copy yet.
 
 ## Usage
