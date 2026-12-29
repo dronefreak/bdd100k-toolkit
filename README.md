@@ -20,7 +20,7 @@ This repository currently supports the tasks listed below. For more information 
 |---|---|---|---|
 | [**Image Classification**](src/bdd100k_toolkit/classification) | weather, time of day and scenario (unofficial tasks) | 55 models | 1300+ in `timm`, 12+ in `ultralytics` |
 | [**Object Detection**](src/bdd100k_toolkit/detection) | 10 classes | 10 models | 30+ in `ultralytics`, 5+ in `rfdetr` |
-| [**Semantic Segmentation**](src/bdd100k_toolkit/segmentation) | 19 classes | in progress | |
+| [**Semantic Segmentation**](src/bdd100k_toolkit/segmentation) | 19 classes | [6 models](https://huggingface.co/collections/dronefreak/bdd100k-semantic-segmentation-model-zoo-6b326842a306ab62e0e2909d) | 10+ in `segmentation-models-pytorch` |
 | [**Object Tracking**](src/bdd100k_toolkit/tracking) | | planned | |
 
 ## Installation
@@ -71,7 +71,7 @@ To use this toolkit, download the datasets from Hugging Face (all with the origi
 
 - [x] Classification: weather, period, scenario (with image and video demos)
 - [x] Object detection data pipeline and baselines
-- [ ] Semantic segmentation
+- [x] Semantic segmentation
 - [ ] Instance segmentation
 - [ ] Panoptic segmentation
 - [ ] Object tracking (MOT)
