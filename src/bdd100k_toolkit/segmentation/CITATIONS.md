@@ -2,12 +2,17 @@
 
 If you use one of the pretrained segmentation models listed in this project, please cite its paper,
 and the BDD100K dataset paper (see the main README). The models were trained on Cityscapes by their
-authors and are evaluated here zero-shot on BDD100K, so the Cityscapes paper applies too.
+authors and are evaluated here zero-shot on BDD100K or fine-tuned on it, so the Cityscapes paper applies
+too. The ResNet-18 models start from the weights of
+[zh320/realtime-semantic-segmentation-pytorch](https://github.com/zh320/realtime-semantic-segmentation-pytorch).
 
 | Model | Cite |
 |---|---|
 | SegFormer B0 to B5 | SegFormer paper |
 | Mask2Former Swin-T, Swin-S, Swin-L | Mask2Former paper |
+| DeepLabV3 ResNet-18 | DeepLabV3 paper |
+| DeepLabV3+ ResNet-18, ResNet-50 | DeepLabV3+ paper |
+| FPN ResNet-18 | FPN paper |
 
 ## SegFormer
 
@@ -34,6 +39,46 @@ authors and are evaluated here zero-shot on BDD100K, so the Cityscapes paper app
   eprint = {2112.01527},
   archivePrefix = {arXiv},
   url = {https://arxiv.org/abs/2112.01527}
+}
+```
+
+## DeepLabV3
+
+```bibtex
+@article{chen2017deeplabv3,
+  title = {Rethinking Atrous Convolution for Semantic Image Segmentation},
+  author = {Chen, Liang-Chieh and Papandreou, George and Schroff, Florian and Adam, Hartwig},
+  journal = {arXiv preprint arXiv:1706.05587},
+  year = {2017},
+  url = {https://arxiv.org/abs/1706.05587}
+}
+```
+
+## DeepLabV3+
+
+```bibtex
+@inproceedings{chen2018deeplabv3plus,
+  title = {Encoder-Decoder with Atrous Separable Convolution for Semantic Image Segmentation},
+  author = {Chen, Liang-Chieh and Zhu, Yukun and Papandreou, George and Schroff, Florian and Adam, Hartwig},
+  booktitle = {European Conference on Computer Vision (ECCV)},
+  year = {2018},
+  eprint = {1802.02611},
+  archivePrefix = {arXiv},
+  url = {https://arxiv.org/abs/1802.02611}
+}
+```
+
+## FPN
+
+```bibtex
+@inproceedings{lin2017fpn,
+  title = {Feature Pyramid Networks for Object Detection},
+  author = {Lin, Tsung-Yi and Doll{\'a}r, Piotr and Girshick, Ross and He, Kaiming and Hariharan, Bharath and Belongie, Serge},
+  booktitle = {IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year = {2017},
+  eprint = {1612.03144},
+  archivePrefix = {arXiv},
+  url = {https://arxiv.org/abs/1612.03144}
 }
 ```
 
